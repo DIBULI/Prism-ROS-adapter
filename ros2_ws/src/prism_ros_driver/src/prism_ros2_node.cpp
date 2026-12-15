@@ -977,20 +977,38 @@ class PrismRos2Node : public rclcpp::Node {
                               prism_ros_adapter::PublicationAckWindow& window,
                               bool reliable) {
    if constexpr (prism_ros_adapter::HasPublicationAckWait<typename Publisher::element_type>::value) {
-    bool confirmed=false;
+    using Result = prism_ros_adapter::PublicationAckResult;
+    const bool was_unconfirmed = window.unconfirmed();
+    Result result;
     try {
-      confirmed=window.published(reliable,publisher->get_subscription_count(),
+      result=window.published(reliable,publisher->get_subscription_count(),
           [&](auto timeout){return publisher->wait_for_all_acked(timeout);});
     } catch(const std::exception& error) {
       // Continue publishing other lanes. No retry, retimestamp or silent drop.
-      RCLCPP_ERROR_THROTTLE(get_logger(),*get_clock(),1000,
-                           "DDS acknowledgment failed: %s",error.what());
+      dds_ack_errors_.fetch_add(1);
+      RCLCPP_ERROR_THROTTLE(get_logger(),*get_clock(),10000,
+                           "DDS acknowledgment check failed for %s: %s; retry at most once/s",
+                           publisher->get_topic_name(),error.what());
+      return;
     }
-    if(!confirmed) {
+    if(result == Result::TimedOut) {
       dds_ack_timeouts_.fetch_add(1);
-      RCLCPP_ERROR_THROTTLE(get_logger(),*get_clock(),1000,
-                           "DDS delivery unconfirmed: bounded acknowledgment failed for %s",
+      if (!was_unconfirmed) {
+        RCLCPP_WARN(get_logger(),
+                    "DDS delivery unconfirmed for %s: 100 ms ACK deadline exceeded; "
+                    "subscriber may be leaving or unavailable; retry at most once/s",
+                    publisher->get_topic_name());
+      } else {
+        RCLCPP_ERROR_THROTTLE(get_logger(),*get_clock(),10000,
+                           "DDS delivery still unconfirmed for %s; retry at most once/s",
                            publisher->get_topic_name());
+      }
+    } else if (was_unconfirmed && result == Result::Confirmed) {
+      RCLCPP_INFO(get_logger(), "DDS acknowledgment recovered for %s",
+                  publisher->get_topic_name());
+    } else if (was_unconfirmed && result == Result::NotRequired) {
+      RCLCPP_INFO(get_logger(), "DDS acknowledgment check inactive for %s (no subscriber or best-effort); "
+                  "previous delivery remains unconfirmed", publisher->get_topic_name());
     }
    }  // Older ROS2 builds retain bounded queues, not a fabricated ACK result.
   }
@@ -1141,11 +1159,17 @@ class PrismRos2Node : public rclcpp::Node {
       diagnostic.message = status.state + "; DDS acknowledgment API unavailable";
     }
     const auto ack_timeouts=dds_ack_timeouts_.load();
-    if(ack_timeouts && status.error.empty()) {
+    size_t ack_unconfirmed_streams = lidar_imu_batch_ack_.unconfirmed() ? 1 : 0;
+    for (const auto& window : camera_ack_) ack_unconfirmed_streams += window.unconfirmed();
+    for (const auto& window : board_imu_ack_) ack_unconfirmed_streams += window.unconfirmed();
+    for (const auto& window : board_imu_batch_ack_) ack_unconfirmed_streams += window.unconfirmed();
+    if(ack_unconfirmed_streams && status.error.empty()) {
       diagnostic.level=diagnostic_msgs::msg::DiagnosticStatus::WARN;
       diagnostic.message=status.state+"; DDS delivery unconfirmed";
     }
     diagnostic.values.push_back(keyValue("dds_ack_timeouts",std::to_string(ack_timeouts)));
+    diagnostic.values.push_back(keyValue("dds_ack_errors",std::to_string(dds_ack_errors_.load())));
+    diagnostic.values.push_back(keyValue("dds_ack_unconfirmed_streams",std::to_string(ack_unconfirmed_streams)));
     diagnostic.values.push_back(keyValue("dds_ack_supported", dds_ack_supported_ ? "true" : "false"));
     diagnostic.values.push_back(
         keyValue("usb3_connected", status.usb3_connected ? "true" : "false"));
@@ -1193,6 +1217,7 @@ class PrismRos2Node : public rclcpp::Node {
       prism_ros_adapter::HasPublicationAckWait<rclcpp::Publisher<sensor_msgs::msg::CompressedImage>>::value;
   bool reliable_sensor_qos_=true;
   std::atomic<uint64_t> dds_ack_timeouts_{0};
+  std::atomic<uint64_t> dds_ack_errors_{0};
   std::array<prism_ros_adapter::PublicationAckWindow,4> camera_ack_;
   std::array<prism_ros_adapter::PublicationAckWindow,2> board_imu_ack_{
       prism_ros_adapter::PublicationAckWindow(64),prism_ros_adapter::PublicationAckWindow(64)};

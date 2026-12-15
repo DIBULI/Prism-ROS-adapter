@@ -190,15 +190,20 @@ metadata/IMU/point-cloud publishing for latency-first uses; camera and GNSS poli
 are unchanged. Reliable delivery reduces transport loss but cannot guarantee
 lossless recording when consumers or storage cannot keep up.
 
-Camera and board-IMU publication workers use bounded DDS ACK windows (one image
-per lane / one IMU batch / 64 optional legacy IMU samples, at most 100 ms per check). This does not run on the SDK
-receive thread, change acquisition rate or retimestamp samples. Timeout/error
-counts are exposed as `dds_ack_timeouts` and warnings; other lanes are still
-published. Best-effort IMU and streams without subscribers do not wait. Older
-ROS2 APIs such as Foxy have no public ACK-wait operation: they retain bounded
-queues and report `dds_ack_supported=false` with a warning, rather than claiming
-confirmation. DDS ACKs confirm middleware reception, not completion of a subscriber callback or disk
-write. Queues remain finite and slow consumers can still lose data.
+Camera and IMU publication workers wait up to 100 ms for DDS acknowledgment
+after each image, each IMU batch or 64 optional legacy board-IMU samples.
+The SDK receive thread runs independently. After a timeout or exception, the
+affected stream keeps publishing and checks for acknowledgment at most once
+per second until it recovers. Deferred checks leave delivery unconfirmed.
+Best-effort streams and streams without subscribers skip the wait.
+
+`dds_ack_unconfirmed_streams` counts streams currently awaiting recovery.
+A successful check clears that stream's warning. If the last subscriber
+disconnects, the check becomes inactive and earlier delivery stays unconfirmed.
+`dds_ack_timeouts` and `dds_ack_errors` remain cumulative. On older ROS 2
+APIs such as Foxy, the driver reports `dds_ack_supported=false`.
+DDS handles acknowledgments automatically. Acknowledgment confirms middleware
+reception only. Subscriber callbacks or disk writes can still fall behind.
 
 For Fast DDS, the node loads the installed `config/fastdds.xml` before starting
 ROS, using a 10 ms heartbeat so Humble's default 3-second heartbeat does not

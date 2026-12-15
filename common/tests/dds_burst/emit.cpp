@@ -46,8 +46,9 @@ int main(int argc, char** argv) {
         msg.header.stamp=rclcpp::Time(1000000000LL+n*1250000LL);
         msg.linear_acceleration.x=n;
         imu->publish(msg);
-        if(ack_chunk && !imu_ack.published(true,imu->get_subscription_count(),
-           [&](auto timeout){return imu->wait_for_all_acked(timeout);}))++ack_timeouts;
+        if(ack_chunk && imu_ack.published(true,imu->get_subscription_count(),
+           [&](auto timeout){return imu->wait_for_all_acked(timeout);}) ==
+           prism_ros_adapter::PublicationAckResult::TimedOut)++ack_timeouts;
       }
     }
   });
@@ -59,8 +60,9 @@ int main(int argc, char** argv) {
       msg.header.stamp=rclcpp::Time(1000000000LL+n*100000000LL);
       msg.header.frame_id=std::to_string(c);
       msg.format="jpeg";msg.data=jpeg;cameras[c]->publish(msg);
-      if(ack_chunk && !camera_ack[c].published(true,cameras[c]->get_subscription_count(),
-         [&](auto timeout){return cameras[c]->wait_for_all_acked(timeout);}))++ack_timeouts;
+      if(ack_chunk && camera_ack[c].published(true,cameras[c]->get_subscription_count(),
+         [&](auto timeout){return cameras[c]->wait_for_all_acked(timeout);}) ==
+         prism_ros_adapter::PublicationAckResult::TimedOut)++ack_timeouts;
     }
   }
   imu_thread.join();
