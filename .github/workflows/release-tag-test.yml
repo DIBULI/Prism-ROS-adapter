@@ -64,8 +64,8 @@ jobs:
 
       - name: Verify pinned release metadata
         run: |
-          test "$(cat VERSION)" = 1.4.1
-          test "$(git -C third_party/Prism-SDK rev-parse HEAD)" = eb7e1269b3976d3f2ed1e6a8b4ea5a97a5ce2c44
+          test "$(cat VERSION)" = 1.4.2
+          test "$(git -C third_party/Prism-SDK rev-parse HEAD)" = 3e261b900e5dc2d60e4cf22c88f5413c9bdd1d2c
           test "$(cat third_party/Prism-SDK/VERSION)" = "$(cat VERSION)"
 
       - name: Verify Prism SDK submodule
@@ -225,7 +225,7 @@ jobs:
           # databases (including the submodule .git file), not tracked configs.
           tar --exclude='./.git' --exclude='*/.git' --exclude='./build-*' -cf - . \
             | tar -C "$RUNNER_TEMP/$package" -xf -
-          python3 "$RUNNER_TEMP/$package/third_party/Prism-SDK/scripts/test_all_examples.py" --verify-only
+          python3 -B "$RUNNER_TEMP/$package/third_party/Prism-SDK/scripts/test_all_examples.py" --verify-only
           tar -C "$RUNNER_TEMP" -czf "$package.tar.gz" "$package"
           sha256sum "$package.tar.gz" > "$package.tar.gz.sha256"
 
@@ -242,7 +242,7 @@ jobs:
               --clobber
             gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
               --title "Prism ROS Adapter $GITHUB_REF_NAME" \
-              --notes-file docs/update/v1.4.1.txt
+              --notes-file docs/update/v1.4.2.txt
           else
             gh release create "$GITHUB_REF_NAME" \
               Prism-ROS-adapter-*.tar.gz \
@@ -250,5 +250,5 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --verify-tag \
               --title "Prism ROS Adapter $GITHUB_REF_NAME" --latest \
-              --notes-file docs/update/v1.4.1.txt
+              --notes-file docs/update/v1.4.2.txt
           fi

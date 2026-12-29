@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SDK_DISTRIBUTION_VERSION="1.4.1"
-SDK_RUNTIME_VERSION="1.4.1"
+SDK_DISTRIBUTION_VERSION="1.4.2"
+SDK_RUNTIME_VERSION="1.4.2"
 SDK_ROOT="${PRISM_USB_SDK_ROOT:-${ROOT_DIR}/third_party/Prism-SDK}"
 CHECKSUM_FILE="${SDK_ROOT}/SHA256SUMS"
 
@@ -30,6 +30,7 @@ EXPECTED_PREFIX_FILES=(
   include/prism/usb/gnss_reception.hpp
   include/prism/usb/gnss_raw.hpp
   include/prism/usb/gnss_reception_runtime_api.hpp
+  include/prism/usb/lidar_discovery.hpp
   include/prism/usb/lidar_points.hpp
   include/prism/usb/lidar_power.hpp
   include/prism/usb/lidar_speed.hpp
@@ -39,6 +40,7 @@ EXPECTED_PREFIX_FILES=(
   include/prism/usb/profile_thumbnail.hpp
   include/prism/usb/raw_header.hpp
   include/prism/usb/raw12_header.hpp
+  include/prism/usb/raw8_b8g2.hpp
   include/prism/usb/raw8_header.hpp
   include/prism/usb/raw8_rice.hpp
   include/prism/usb/raw8_video.hpp

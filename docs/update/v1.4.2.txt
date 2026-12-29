@@ -1,0 +1,9 @@
+Prism ROS Adapter 1.4.2
+
+- ROS 1 和 ROS 2 驱动与消息包统一为 1.4.2，固定使用 Prism SDK 1.4.2。
+- 适用于标准 413GSV0，配套 Agent 1.4.2 和 Sensor Board 0.5.4。旧设备请先用 Viewer 1.4.2 升级。
+- 保留现有话题、服务和 800 Hz IMU 支持。请使用包含 SDK 子模块的发行包，或递归克隆仓库。
+
+- ROS 1 and ROS 2 driver and message packages now pin Prism SDK 1.4.2.
+- For standard 413GSV0 with Agent 1.4.2 and Sensor Board 0.5.4. Upgrade older devices with Viewer 1.4.2 first.
+- Topics, services and 800 Hz IMU support are retained. Use the release archive with the bundled SDK or clone recursively.

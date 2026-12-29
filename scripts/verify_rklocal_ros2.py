@@ -92,8 +92,8 @@ class MockAgent:
             body = bytearray(108)
             struct.pack_into("<HHI", body, 0, 1, 18, 8 * 1024 * 1024)  # wire header size, not runtime ABI
             body[8:19] = b"prism-agent"
-            body[40:45] = b"1.3.0"
-            body[92:97] = b"0.5.1"
+            body[40:45] = b"1.4.2"
+            body[92:97] = b"0.5.4"
             self.send(0x81, seq, body)
         elif kind == 4:
             body = status(256, 5)
