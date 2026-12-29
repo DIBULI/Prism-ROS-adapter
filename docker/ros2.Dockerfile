@@ -9,12 +9,17 @@ SHELL ["/bin/bash", "-c"]
 COPY docker/use_tsinghua_mirrors.sh /usr/local/bin/prism-use-tsinghua-mirrors
 RUN bash /usr/local/bin/prism-use-tsinghua-mirrors
 
+# Rolling's testing repository can be newer than the ros-base image. Keep its
+# generated Python interfaces and rosidl_generator_py on the same snapshot.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential \
       libssl-dev \
       libusb-1.0-0-dev \
       libzstd-dev \
       pkg-config \
+    && ros_options=(--no-install-recommends) \
+    && if [[ "$ROS_DISTRO" == rolling ]]; then ros_options+=(--no-upgrade); fi \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y "${ros_options[@]}" \
       ros-${ROS_DISTRO}-diagnostic-msgs \
       ros-${ROS_DISTRO}-builtin-interfaces \
       ros-${ROS_DISTRO}-launch-ros \
