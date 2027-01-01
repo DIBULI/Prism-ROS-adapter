@@ -15,7 +15,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       build-essential \
       libssl-dev \
       libusb-1.0-0-dev \
-      libzstd-dev \
+      libjpeg-dev libzstd-dev \
       pkg-config \
     && ros_options=(--no-install-recommends) \
     && if [[ "$ROS_DISTRO" == rolling ]]; then ros_options+=(--no-upgrade); fi \

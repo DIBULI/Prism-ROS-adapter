@@ -289,6 +289,8 @@ struct DriverCallbacks {
   std::function<void(const GnssReceptionStatusState&)> reception;
   std::function<void(const TimeSyncRtkStatusState&)> rtk_module;
   std::function<void(const RtcmData&)> rover_rtcm;
+  // Set up model-specific publishers after identity checks, before dispatch.
+  std::function<void(bool)> configure_mono;
   std::function<void(const CameraFrameSet&)> camera;
   std::function<void(const BoardImuSample&)> board_imu;
   std::function<void(const std::vector<BoardImuSample>&)> board_imu_batch;

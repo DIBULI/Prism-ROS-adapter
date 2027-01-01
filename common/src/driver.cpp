@@ -1506,6 +1506,9 @@ struct Driver::Impl {
     product_serial = info.product_serial;
     device_model = info.device_model;
     requireSupportedDevice(device_model);
+    log(LogLevel::Info, std::string("Camera profile ") +
+        prism::deviceModelName(device_model) + ", minimum exposure " +
+        std::to_string(prism::cameraMinExposureUs(device_model)) + " us");
     detected_camera_fps = info.camera_fps;
     detected_imu_rate = info.imu_fps;
     imu_mask = info.imu_present_mask & 3u;
@@ -1549,6 +1552,8 @@ struct Driver::Impl {
     ControlContext control_context{client, imu_stream, lidar_stream,
                                    imu_sensor_count, video_started,
                                    imu_started, lidar_started};
+    if (callbacks.configure_mono)
+      callbacks.configure_mono(device_model == prism::DeviceModel::Prism413GSV0Mono);
     startDispatchers();
     running.store(true);
     publishStatus("starting");

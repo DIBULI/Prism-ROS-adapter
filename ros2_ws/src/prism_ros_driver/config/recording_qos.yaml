@@ -36,6 +36,26 @@
   durability: volatile
 
 # Large image/point-cloud messages: keep memory bounded per topic.
+/prism/camera0/image_mono:
+  history: keep_last
+  depth: 4
+  reliability: reliable
+  durability: volatile
+/prism/camera1/image_mono:
+  history: keep_last
+  depth: 4
+  reliability: reliable
+  durability: volatile
+/prism/camera2/image_mono:
+  history: keep_last
+  depth: 4
+  reliability: reliable
+  durability: volatile
+/prism/camera3/image_mono:
+  history: keep_last
+  depth: 4
+  reliability: reliable
+  durability: volatile
 /prism/camera0/image/compressed:
   history: keep_last
   depth: 64

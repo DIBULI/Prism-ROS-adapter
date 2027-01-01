@@ -84,6 +84,13 @@ if(BUILD_TESTING)
   add_test(NAME lidar-frame-accumulator
     COMMAND prism-lidar-frame-accumulator-test)
 
+  find_package(JPEG REQUIRED)
+  add_executable(prism-mono-image-test common/tests/mono_image_test.cpp common/src/mono_image.cpp)
+  target_compile_features(prism-mono-image-test PRIVATE cxx_std_17)
+  target_include_directories(prism-mono-image-test PRIVATE common/include)
+  target_link_libraries(prism-mono-image-test PRIVATE JPEG::JPEG)
+  add_test(NAME mono-image COMMAND prism-mono-image-test)
+
   # Compile the actual driver/decoder against the same pinned public runtime.
   find_package(Threads REQUIRED)
   find_path(PRISM_ZSTD_INCLUDE zstd.h REQUIRED)

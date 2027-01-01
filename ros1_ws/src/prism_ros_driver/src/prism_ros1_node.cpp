@@ -17,6 +17,7 @@
 #include <prism_ros_msgs/GetReceiverPosition.h>
 #include <prism_ros_msgs/SetUnifiedExposure.h>
 #include "prism_ros_adapter/driver.hpp"
+#include "prism_ros_adapter/mono_image.hpp"
 #include "prism_ros_adapter/navigation_conversion.hpp"
 #include "prism_ros_adapter/navigation_fix.hpp"
 #include <prism_ros_msgs/GnssTimingStatus.h>
@@ -53,6 +54,7 @@
 #include <prism_ros_msgs/SyncSystemTime.h>
 #include <ros/ros.h>
 #include <sensor_msgs/CompressedImage.h>
+#include <sensor_msgs/Image.h>
 #include <sensor_msgs/Imu.h>
 #include <sensor_msgs/PointCloud2.h>
 #include <sensor_msgs/PointField.h>
@@ -362,6 +364,14 @@ class PrismRos1Node {
       message.header.stamp=rosTime(value.host_received_ns);
       if(value.channel==0||value.channel==1) gnss_raw_publisher_.publish(message);
       if(value.channel==0||value.channel==2) cors_raw_publisher_.publish(message);
+    };
+    callbacks.configure_mono = [this](bool mono) {
+      mono_publishers_ = {};
+      if (!mono) return;
+      for (size_t i = 0; i < mono_publishers_.size(); ++i) {
+        mono_publishers_[i] = node_.advertise<sensor_msgs::Image>(
+            topic(topic_prefix_, "camera" + std::to_string(i) + "/image_mono"), 2);
+      }
     };
     callbacks.camera = [this](const auto& value) { publishCamera(value); };
     callbacks.board_imu_batch = [this](const auto& values) { publishBoardImuBatch(values); };
@@ -957,6 +967,16 @@ class PrismRos1Node {
       message.format = "jpeg";
       message.data = frame.jpeg[i];
       camera_publishers_[i].publish(message);
+      auto& mono = mono_publishers_[i];
+      if (mono && mono.getNumSubscribers()) {
+        sensor_msgs::Image image;
+        if (prism_ros_adapter::makeMonoImage(frame.jpeg[i], frame.width, frame.height,
+                                             message.header, image)) {
+          mono.publish(image);
+        } else {
+          ROS_WARN_THROTTLE(5.0, "Could not decode Mono JPEG on camera %zu", i);
+        }
+      }
     }
 
     prism_ros_msgs::CameraFrameMetadata metadata;
@@ -1132,6 +1152,7 @@ class PrismRos1Node {
   std::string lidar_frame_;
   std::string lidar_imu_frame_;
   std::array<ros::Publisher, 4> camera_publishers_;
+  std::array<ros::Publisher, 4> mono_publishers_;
   ros::Publisher camera_metadata_publisher_;
   std::array<ros::Publisher, 2> board_imu_publishers_;
   ros::Publisher lidar_publisher_;

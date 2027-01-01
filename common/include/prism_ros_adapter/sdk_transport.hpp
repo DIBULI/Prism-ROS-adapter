@@ -15,7 +15,7 @@ using Client = prism::Client;
 inline constexpr const char* kTransport = "usb";
 #endif
 
-// RK-local already assembles and ACKs the supported 413GSV0 JPEG sets.
+// RK-local already assembles and ACKs the color and Mono 413 JPEG sets.
 inline void acknowledgeVideo(Client& client, uint32_t frame_id) {
 #ifdef PRISM_ROS_RKLOCAL
   (void)client;

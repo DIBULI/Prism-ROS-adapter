@@ -22,6 +22,7 @@ class RecordingQosTest(unittest.TestCase):
             '/prism/camera/metadata': 256,
             '/diagnostics': 256,
         }
+        expected.update({f'/prism/camera{i}/image_mono': 4 for i in range(4)})
         expected.update({f'/prism/camera{i}/image/compressed': 64 for i in range(4)})
         expected.update({f'/prism/{name}': 256 for name in (
             'gnss/timing', 'gnss/reception', 'gnss/observations', 'gnss/raw',
@@ -45,7 +46,7 @@ class RecordingQosTest(unittest.TestCase):
                 self.assertNotIn(key, parsed[current])
                 parsed[current][key] = value.strip()
         self.assertEqual(set(parsed), set(expected))
-        self.assertEqual(len(parsed), 24)
+        self.assertEqual(len(parsed), 28)
         for topic, depth in expected.items():
             self.assertEqual(parsed[topic], {
                 'history': 'keep_last', 'depth': str(depth),

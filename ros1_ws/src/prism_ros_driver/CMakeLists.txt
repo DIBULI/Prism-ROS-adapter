@@ -12,6 +12,7 @@ find_package(catkin REQUIRED COMPONENTS
 )
 find_package(PrismUsbSdk 1.4.2 EXACT CONFIG REQUIRED)
 find_package(Threads REQUIRED)
+find_package(JPEG REQUIRED)
 
 catkin_package(CATKIN_DEPENDS
   diagnostic_msgs prism_ros_msgs roscpp sensor_msgs std_msgs)
@@ -19,16 +20,18 @@ catkin_package(CATKIN_DEPENDS
 add_executable(prism_ros_driver_node
   src/prism_ros1_node.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../common/src/driver.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../../common/src/mono_image.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../common/src/lidar_frame_accumulator.cpp
 )
 target_compile_features(prism_ros_driver_node PRIVATE cxx_std_17)
 target_include_directories(prism_ros_driver_node PRIVATE
   ${catkin_INCLUDE_DIRS}
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../common/include
+  ${JPEG_INCLUDE_DIRS}
 )
 target_link_libraries(prism_ros_driver_node
   ${catkin_LIBRARIES}
-  Prism::UsbSdk Threads::Threads
+  Prism::UsbSdk Threads::Threads ${JPEG_LIBRARIES}
 )
 add_dependencies(prism_ros_driver_node
   ${catkin_EXPORTED_TARGETS}

@@ -141,3 +141,10 @@ case "${DISTRO}" in
     exit 2
     ;;
 esac
+
+# Exercise both actual ROS generations on x86-64 and ARM64.
+if [[ "$DISTRO" == noetic || "$DISTRO" == jazzy ]]; then
+  docker run --rm --network none --platform "$DOCKER_PLATFORM" "$TEST_IMAGE" \
+    bash -c 'bash /opt/src/prism-ros-adapter/scripts/verify_camera_profiles.sh \
+      "/opt/prism-ros${ROS_VERSION}/lib/prism_ros_driver/prism_ros_driver_node"'
+fi

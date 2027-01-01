@@ -65,7 +65,7 @@ jobs:
       - name: Verify pinned release metadata
         run: |
           test "$(cat VERSION)" = 1.4.2
-          test "$(git -C third_party/Prism-SDK rev-parse HEAD)" = 3e261b900e5dc2d60e4cf22c88f5413c9bdd1d2c
+          test "$(git -C third_party/Prism-SDK rev-parse HEAD)" = 5f7cdc110e74b6ae510304ea31594516e7324225
           test "$(cat third_party/Prism-SDK/VERSION)" = "$(cat VERSION)"
 
       - name: Verify Prism SDK submodule
@@ -74,7 +74,7 @@ jobs:
       - name: Configure common tests
         run: |
           sudo apt-get update
-          sudo apt-get install -y libusb-1.0-0-dev libssl-dev libzstd-dev
+          sudo apt-get install -y libusb-1.0-0-dev libssl-dev libjpeg-dev libzstd-dev
           cmake -S . -B build-common -DBUILD_TESTING=ON
 
       - name: Build common tests
@@ -200,6 +200,10 @@ jobs:
             --mount "type=bind,src=$PWD/scripts,dst=/tests,readonly" \
             prism-ros-adapter:${{ matrix.distro }}-rklocal \
             python3 /tests/verify_rklocal_ros2.py
+          docker run --rm --platform linux/arm64 --network none \
+            --mount "type=bind,src=$PWD/scripts,dst=/tests,readonly" \
+            prism-ros-adapter:${{ matrix.distro }}-rklocal \
+            python3 /tests/verify_rklocal_ros2.py --mono
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

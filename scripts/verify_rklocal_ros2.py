@@ -17,17 +17,6 @@ import tempfile
 import threading
 import time
 
-import rclpy
-from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import CompressedImage
-from prism_ros_msgs.msg import BatchIMUMessage
-from prism_ros_msgs.msg import CameraFrameMetadata, GnssTimingStatus, TimeSyncRtkStatus
-from prism_ros_msgs.srv import (
-    ControlStreams, SyncSystemTime, ControlRtk, SetCorsConfiguration,
-    SetTimeSyncPort, GetReceiverPosition, GetLidarSpeed, SetLidarSpeed,
-)
-
-
 def put(data, offset, value, fmt="I"):
     struct.pack_into("<" + fmt, data, offset, value)
 
@@ -60,7 +49,11 @@ def receive(conn, size):
 
 
 class MockAgent:
-    def __init__(self, path, *, network_token=None):
+    def __init__(self, path, *, network_token=None, model=1, images=None):
+        self.model = model
+        self.images = images
+        self.exposures = [1000 + i for i in range(4)]
+        self.minimum = 30 if self.model == 5 else 50
         self.network_token = network_token
         self.listener = socket.socket(socket.AF_UNIX if network_token is None else socket.AF_INET, socket.SOCK_STREAM)
         self.listener.bind(path if network_token is None else ('127.0.0.1', 0))
@@ -101,7 +94,7 @@ class MockAgent:
             body[9:16] = bytes([1, 4, 1, 1, 1, 0, 15])
             struct.pack_into("<HH", body, 20, 800, 30)
             body[32:36] = b"MOCK"
-            body[255] = 1  # Fixed firmware product identity: 413GSV0.
+            body[255] = self.model
             self.send(0x85, seq, body)
         elif kind in (6, 7):
             self.streaming = kind == 6
@@ -114,6 +107,22 @@ class MockAgent:
             body = bytearray(12)
             struct.pack_into("<BBHI", body, 0, int(self.streaming), 1, 800, 44)
             self.send(0x8A, seq, body)
+        elif kind in (0x34, 0x35):
+            if kind == 0x35:
+                mask = struct.unpack_from("<I", data, 4)[0]
+                for i in range(4):
+                    if mask & (2 << i):
+                        us = struct.unpack_from("<I", data, 12 + i * 4)[0]
+                        assert us >= self.minimum
+                        self.exposures[i] = us
+            self.send(0xB3, seq, struct.pack("<HHIBBH8I", 3, 44, 63, 0, 100, 0,
+                                            *self.exposures, *([1024] * 4)))
+        elif kind in (0x36, 0x37):
+            if kind == 0x37:
+                self.minimum = struct.unpack_from("<I", data, 8)[0]
+                assert self.minimum >= (30 if self.model == 5 else 50)
+            self.send(0xB4, seq, struct.pack("<HH6I", 2, 28, 15, self.minimum,
+                                            30000, 30000, 1024, 8192))
         elif kind == 0x3A:
             body = status(104, 5)
             put(body, 28, 20000)
@@ -188,13 +197,14 @@ class MockAgent:
         put(meta, 8, self.frame_id)
         put(meta, 24, timestamp * 1000, "Q")
         for camera in range(4):
-            put(meta, 32 + 4 * camera, 1000 + camera)
+            put(meta, 32 + 4 * camera, self.exposures[camera])
         self.send(0x8C, 901, meta)
         for camera in range(4):
-            chunk = bytearray(39)
+            jpeg = self.images[camera] if self.images else bytes([255, camera, 217])
+            chunk = bytearray(36 + len(jpeg))
             struct.pack_into("<BBHIIIIIIQ", chunk, 0, camera, 2, 3, 1280,
-                             1024, self.frame_id, 3, 0, 3, timestamp)
-            chunk[36:] = bytes([255, camera, 217])
+                             1024, self.frame_id, len(jpeg), 0, len(jpeg), timestamp)
+            chunk[36:] = jpeg
             self.send(0x8B, 902 + camera, chunk)
 
     def run(self):
@@ -234,7 +244,22 @@ class MockAgent:
 
 
 def main():
-    rclpy.init()
+    import argparse
+    import rclpy
+    from rclpy.qos import qos_profile_sensor_data
+    from sensor_msgs.msg import CompressedImage
+    from prism_ros_msgs.msg import BatchIMUMessage
+    from prism_ros_msgs.msg import CameraFrameMetadata, GnssTimingStatus, TimeSyncRtkStatus
+    from prism_ros_msgs.srv import (
+        ControlStreams, SyncSystemTime, ControlRtk, SetCorsConfiguration,
+        SetTimeSyncPort, GetReceiverPosition, GetLidarSpeed, SetLidarSpeed,
+    )
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--mono', action='store_true')
+    args = parser.parse_args()
+    exposures = [30, 31, 32, 33] if args.mono else [1000, 1001, 1002, 1003]
+    rclpy.init(args=[])
     node = rclpy.create_node("prism_rklocal_mock_test")
     counts = collections.Counter()
     subscriptions = []
@@ -244,7 +269,7 @@ def main():
         counts[f"camera{camera}"] += 1
 
     def metadata_received(message):
-        assert list(message.exposure_us) == [1000, 1001, 1002, 1003]
+        assert list(message.exposure_us) == exposures
         assert message.host_frame_id == message.carrier_frame_id
         counts["metadata"] += 1
 
@@ -280,7 +305,8 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="prism-ros-mock-") as directory:
         path = str(pathlib.Path(directory) / "stream.sock")
-        mock = MockAgent(path)
+        mock = MockAgent(path, model=5 if args.mono else 1)
+        mock.exposures = list(exposures)
         command = ["/opt/prism-ros2/lib/prism_ros_driver/prism_ros_driver_node",
                    "--ros-args", "-p", f"rklocal_socket:={path}",
                    "-p", "lidar_model:=mid360s"]
@@ -381,7 +407,7 @@ def main():
                 assert result.success and result.mode==1
                 assert mock.acks and all(count == 1 for count in mock.acks.values()), mock.acks
                 assert mock.error is None, mock.error
-                print("PASS RK-local ROS2 mock:", dict(counts),
+                print("PASS RK-local ROS2 mock:", "mono" if args.mono else "color", dict(counts),
                       "video ACKs:", len(mock.acks), "no duplicate ACK or host time-set")
             finally:
                 process.send_signal(signal.SIGINT)

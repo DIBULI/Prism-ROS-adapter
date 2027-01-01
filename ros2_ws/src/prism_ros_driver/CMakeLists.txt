@@ -64,10 +64,12 @@ else()
 endif()
 message(STATUS "Prism ROS transport: ${PRISM_TRANSPORT}")
 find_package(Threads REQUIRED)
+find_package(JPEG REQUIRED)
 
 add_executable(prism_ros_driver_node
   src/prism_ros2_node.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../common/src/driver.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../../common/src/mono_image.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../common/src/lidar_frame_accumulator.cpp
 )
 target_compile_features(prism_ros_driver_node PRIVATE cxx_std_17)
@@ -79,12 +81,13 @@ if(PRISM_TRANSPORT STREQUAL "rklocal")
 endif()
 target_include_directories(prism_ros_driver_node PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../common/include
+  ${JPEG_INCLUDE_DIRS}
 )
 if(COMMAND ament_target_dependencies)
   # Humble/Jazzy keep the compatibility helper. Kilted deprecates it.
   ament_target_dependencies(prism_ros_driver_node
     ament_index_cpp diagnostic_msgs prism_ros_msgs rclcpp sensor_msgs std_msgs)
-  target_link_libraries(prism_ros_driver_node ${PRISM_TRANSPORT_TARGET} Threads::Threads)
+  target_link_libraries(prism_ros_driver_node ${PRISM_TRANSPORT_TARGET} Threads::Threads ${JPEG_LIBRARIES})
 else()
   # Lyrical and newer use only modern imported CMake targets.
   target_link_libraries(prism_ros_driver_node
@@ -95,7 +98,7 @@ else()
     ${std_msgs_TARGETS}
     rclcpp::rclcpp
     sensor_msgs::sensor_msgs_library
-    ${PRISM_TRANSPORT_TARGET} Threads::Threads
+    ${PRISM_TRANSPORT_TARGET} Threads::Threads ${JPEG_LIBRARIES}
   )
 endif()
 if(NOT MSVC)

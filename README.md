@@ -6,8 +6,8 @@ proprietary; see [license scope](LICENSING.md) and
 
 [![ROS release tag test](https://github.com/DIBULI/Prism-ROS-adapter/actions/workflows/release-tag-test.yml/badge.svg)](https://github.com/DIBULI/Prism-ROS-adapter/actions/workflows/release-tag-test.yml)
 
-Prism ROS Adapter 1.4.2 supports **413GSV0 only** and exposes its data as standard ROS topics.
-Devices without a reported model use the legacy 413GSV0 path; other reported models are rejected before capture. The shared
+Prism ROS Adapter 1.4.2 supports **413GSV0** and **413GSV0-Mono** and exposes its data as standard ROS topics.
+Devices without a reported model use the legacy 413GSV0 path. Other reported models are rejected before capture. The shared
 driver supports the Host USB/network SDK (ROS 1/2) and the RK-local SDK (ROS 2 on RK
 ARM64). The pinned SDK submodule provides public headers and binary libraries.
 
@@ -32,12 +32,12 @@ libstdc++ and glibc while building in the target ROS environment.
 ## Prism SDK Git submodule
 
 This repository pins Prism SDK `1.4.2` (commit
-`3e261b900e5dc2d60e4cf22c88f5413c9bdd1d2c`) as the `third_party/Prism-SDK` Git
+`5f7cdc110e74b6ae510304ea31594516e7324225`) as the `third_party/Prism-SDK` Git
 submodule. It contains the Host SDK 1.4.2 runtime/ABI 19 for Agent 1.4.2.
 The pinned [SDK v1.4.2](https://github.com/DIBULI/Prism-SDK/releases/tag/v1.4.2)
 includes the aligned RK-local C++ API and interface guides under `docs/`.
 The driver requires Agent 1.4.2. Upgrade older devices with Viewer 1.4.2 first. ROS camera output
-uses the 413GSV0 JPEG and metadata topics.
+retains the original four JPEG topics and shared frame metadata on both 413 models.
 The adapter publishes raw GNSS observations, ephemerides and module CORS topics. RTK workflow/continuous-position examples retain English
 usage comments in their source. Rebuild generated messages and consumers.
 The default host build selects USB or Ethernet at runtime via `transport`.
@@ -49,10 +49,10 @@ This adapter does not provide offline dataset downloads (no service, topic or
 CLI). SDK raw-file export is for SDK/Viewer consumers; ROS bag conversion is a
 Viewer function, separate from this live ROS adapter.
 
-Use a compatible Agent with its matching product-specific Sensor Board firmware
-(standard 413GSV0: 0.5.4). Devices that do not report a model use the legacy
-413GSV0 JPEG camera path. Do not mix SDK headers and libraries
-from different versions.
+Both 413 variants use Sensor Board 0.5.4. Use the firmware for the installed
+camera modules. The driver reads the board identity automatically. The two
+models require different board firmware even though their version numbers match.
+Build with headers and libraries from the same SDK commit.
 
 Clone recursively:
 
@@ -131,12 +131,42 @@ device mapping is required for a network-only session.
 
 All transports use the same topics and receive/ACK pipeline. IMU publication
 defaults to compact batches; legacy single-sample topics are opt-in.
-Camera output uses the 413GSV0 JPEG preview path.
+Both 413 models use the JPEG preview path.
 SDK negotiation caps wired camera delivery at 20 FPS (Wi-Fi/unknown:
 10 FPS). IMU/GNSS/LiDAR rates
 are not changed. This connection feature does not guarantee lossless network
 delivery; existing gap, CRC and queue warnings remain enabled. Ctrl-C follows
 the same STOP/cleanup path as USB; a disconnected link cannot confirm STOP.
+
+## Four monochrome cameras
+
+A 413GSV0-Mono exposes four additional `sensor_msgs/Image` topics. Each
+`image_mono` subscriber receives 1280 × 1024 single-channel `mono8` pixels
+with the same frame ID and trigger timestamp as its compressed image.
+Use `/prism/camera/metadata` for the exposure and gains for that trigger.
+The driver decodes JPEG luminance only for cameras with subscribers. These
+pixels have undergone JPEG compression. For low-bandwidth capture, record
+the original `image/compressed` topics and metadata. Subscribing to all
+topics also enables the decoded streams.
+
+The minimum exposure for manual control and automatic exposure limits is
+**30 µs** on Mono and **50 µs** on color 413GSV0. Use
+`/prism/camera/get_exposure` to check the current limits. With a Mono
+device, set camera 0 to 30 µs and 1× gain using the appropriate command.
+
+ROS 1
+
+```bash
+rosservice call /prism/camera/set_exposure \
+  '{camera_index: 0, automatic: false, exposure_time_us: 30, gain_x1024: 1024}'
+```
+
+ROS 2
+
+```bash
+ros2 service call /prism/camera/set_exposure prism_ros_msgs/srv/SetCameraExposure \
+  '{camera_index: 0, automatic: false, exposure_time_us: 30, gain_x1024: 1024}'
+```
 
 ## Published topics
 
@@ -149,7 +179,8 @@ for ROS 2, insert `/msg/` between the package and message name.
 
 | Topic | Type | Description |
 | --- | --- | --- |
-| `/prism/camera0/image/compressed` ... `/prism/camera3/image/compressed` | `sensor_msgs/CompressedImage` | Four original MJPEG images; no decode/re-encode |
+| `/prism/camera0/image/compressed` ... `/prism/camera3/image/compressed` | `sensor_msgs/CompressedImage` | Original camera JPEG bytes |
+| `/prism/camera0/image_mono` ... `/prism/camera3/image_mono` | `sensor_msgs/Image` | 413GSV0-Mono only, decoded on demand as mono8 |
 | `/prism/camera/metadata` | `prism_ros_msgs/CameraFrameMetadata` | Shared trigger timestamp, frame IDs, exposure and gains for all cameras |
 | `/prism/imu0/batch`, `/prism/imu1/batch` | `prism_ros_msgs/BatchIMUMessage` | Board IMU samples in m/s² and rad/s; one sensor per message |
 | `/prism/imu0/data`, `/prism/imu1/data` | `sensor_msgs/Imu` | Optional legacy topics (`publish_legacy_imu: true`) |
@@ -604,7 +635,7 @@ Install ROS Noetic and the required binary packages:
 
 ```bash
 sudo apt update
-sudo apt install libssl-dev libusb-1.0-0-dev pkg-config \
+sudo apt install libssl-dev libusb-1.0-0-dev libzstd-dev libjpeg-dev pkg-config \
   ros-noetic-ros-base ros-noetic-diagnostic-msgs \
   ros-noetic-message-generation ros-noetic-message-runtime \
   ros-noetic-sensor-msgs
@@ -645,7 +676,7 @@ is end-of-life upstream:
 ```bash
 source /opt/ros/jazzy/setup.bash
 sudo apt update
-sudo apt install libssl-dev libusb-1.0-0-dev pkg-config \
+sudo apt install libssl-dev libusb-1.0-0-dev libzstd-dev libjpeg-dev pkg-config \
   ros-jazzy-diagnostic-msgs ros-jazzy-launch-ros \
   ros-jazzy-builtin-interfaces ros-jazzy-rosidl-default-generators \
   ros-jazzy-rosidl-default-runtime ros-jazzy-sensor-msgs \
@@ -880,7 +911,7 @@ python3 scripts/verify_lidar_pointcloud_ros2.py
 ## Update notes
 
 - [Version 1.3.0 — network support, receive-loop and publication fixes](docs/update/v1.3.0.txt)
-- [Version 1.4.2 — Matched SDK and Agent for 413GSV0](docs/update/v1.4.2.txt)
+- [Version 1.4.2 — Color 413GSV0 and 413GSV0-Mono](docs/update/v1.4.2.txt)
 - [Version 1.4.1 — SDK update and ROS 2 subscriber recovery](docs/update/v1.4.1.txt)
 - [Version 1.4.0 — SDK and release update](docs/update/v1.4.0.txt)
 - [Version 1.3.1 — network HELLO version negotiation](docs/update/v1.3.1.txt)

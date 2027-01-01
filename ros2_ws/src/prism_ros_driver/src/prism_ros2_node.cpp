@@ -24,6 +24,7 @@
 #include <prism_ros_msgs/srv/get_receiver_position.hpp>
 #include <prism_ros_msgs/srv/set_unified_exposure.hpp>
 #include "prism_ros_adapter/driver.hpp"
+#include "prism_ros_adapter/mono_image.hpp"
 #include "prism_ros_adapter/publication_ack.hpp"
 #include "prism_ros_adapter/navigation_conversion.hpp"
 #include "prism_ros_adapter/navigation_fix.hpp"
@@ -61,6 +62,7 @@
 #include <prism_ros_msgs/srv/sync_system_time.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/compressed_image.hpp>
+#include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <sensor_msgs/msg/point_field.hpp>
@@ -397,6 +399,15 @@ class PrismRos2Node : public rclcpp::Node {
       message.header.stamp=rosTime(value.host_received_ns);
       if(value.channel==0||value.channel==1) gnss_raw_publisher_->publish(message);
       if(value.channel==0||value.channel==2) cors_raw_publisher_->publish(message);
+    };
+    callbacks.configure_mono = [this](bool mono) {
+      mono_publishers_ = {};
+      if (!mono) return;
+      for (size_t i = 0; i < mono_publishers_.size(); ++i) {
+        mono_publishers_[i] = create_publisher<sensor_msgs::msg::Image>(
+            topic(topic_prefix_, "camera" + std::to_string(i) + "/image_mono"),
+            rclcpp::QoS(2).reliable().durability_volatile());
+      }
     };
     callbacks.camera = [this](const auto& value) { publishCamera(value); };
     callbacks.board_imu_batch = [this](const auto& values) { publishBoardImuBatch(values); };
@@ -1024,6 +1035,18 @@ class PrismRos2Node : public rclcpp::Node {
       message.data = frame.jpeg[i];
       camera_publishers_[i]->publish(message);
       acknowledgePublication(camera_publishers_[i],camera_ack_[i],true);
+      auto& mono = mono_publishers_[i];
+      if (mono && (mono->get_subscription_count() || mono->get_intra_process_subscription_count())) {
+        sensor_msgs::msg::Image image;
+        if (prism_ros_adapter::makeMonoImage(frame.jpeg[i], frame.width, frame.height,
+                                             message.header, image)) {
+          mono->publish(image);
+          acknowledgePublication(mono, mono_ack_[i], true);
+        } else {
+          RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
+                               "Could not decode Mono JPEG on camera %zu", i);
+        }
+      }
     }
 
     prism_ros_msgs::msg::CameraFrameMetadata metadata;
@@ -1161,6 +1184,7 @@ class PrismRos2Node : public rclcpp::Node {
     const auto ack_timeouts=dds_ack_timeouts_.load();
     size_t ack_unconfirmed_streams = lidar_imu_batch_ack_.unconfirmed() ? 1 : 0;
     for (const auto& window : camera_ack_) ack_unconfirmed_streams += window.unconfirmed();
+    for (const auto& window : mono_ack_) ack_unconfirmed_streams += window.unconfirmed();
     for (const auto& window : board_imu_ack_) ack_unconfirmed_streams += window.unconfirmed();
     for (const auto& window : board_imu_batch_ack_) ack_unconfirmed_streams += window.unconfirmed();
     if(ack_unconfirmed_streams && status.error.empty()) {
@@ -1219,6 +1243,8 @@ class PrismRos2Node : public rclcpp::Node {
   std::atomic<uint64_t> dds_ack_timeouts_{0};
   std::atomic<uint64_t> dds_ack_errors_{0};
   std::array<prism_ros_adapter::PublicationAckWindow,4> camera_ack_;
+  std::array<prism_ros_adapter::PublicationAckWindow, 4> mono_ack_;
+  std::array<rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr, 4> mono_publishers_;
   std::array<prism_ros_adapter::PublicationAckWindow,2> board_imu_ack_{
       prism_ros_adapter::PublicationAckWindow(64),prism_ros_adapter::PublicationAckWindow(64)};
   std::string camera_frame_prefix_;

@@ -1,9 +1,9 @@
 Prism ROS Adapter 1.4.2
 
-- ROS 1 和 ROS 2 驱动与消息包统一为 1.4.2，固定使用 Prism SDK 1.4.2。
-- 适用于标准 413GSV0，配套 Agent 1.4.2 和 Sensor Board 0.5.4。旧设备请先用 Viewer 1.4.2 升级。
-- 保留现有话题、服务和 800 Hz IMU 支持。请使用包含 SDK 子模块的发行包，或递归克隆仓库。
+- ROS 1 和 ROS 2 新增 413GSV0-Mono 四路黑白相机支持。配套 Agent 1.4.2 和对应型号的 Sensor Board 0.5.4。Mono 最短曝光为 30 µs，彩色 413GSV0 保持 50 µs。
+- 保留原有四路 JPEG、触发时间、曝光元数据和 800 Hz IMU 话题。Mono 可订阅 /prism/camera0/image_mono 至 /prism/camera3/image_mono，按需解码为单通道 mono8 图像。
+- 发布包内置 Prism SDK 1.4.2（5f7cdc1）。请使用下方 Prism-ROS-adapter-1.4.2.tar.gz，或递归克隆仓库。原生编译需安装 libjpeg-dev。
 
-- ROS 1 and ROS 2 driver and message packages now pin Prism SDK 1.4.2.
-- For standard 413GSV0 with Agent 1.4.2 and Sensor Board 0.5.4. Upgrade older devices with Viewer 1.4.2 first.
-- Topics, services and 800 Hz IMU support are retained. Use the release archive with the bundled SDK or clone recursively.
+- ROS 1 and ROS 2 now support four monochrome cameras on 413GSV0-Mono. Use Agent 1.4.2 and the matching Sensor Board 0.5.4 firmware. Minimum exposure is 30 µs on Mono and remains 50 µs on color 413GSV0.
+- The original JPEG streams, trigger timestamps, exposure metadata and 800 Hz IMU topics are preserved. Mono also provides single-channel mono8 images on /prism/camera0/image_mono through /prism/camera3/image_mono. Each stream decodes only when subscribed.
+- Download Prism-ROS-adapter-1.4.2.tar.gz with Prism SDK 1.4.2 (5f7cdc1) included, or clone recursively. Native builds require libjpeg-dev.
