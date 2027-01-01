@@ -46,7 +46,8 @@ class RecordingQosTest(unittest.TestCase):
                 self.assertNotIn(key, parsed[current])
                 parsed[current][key] = value.strip()
         self.assertEqual(set(parsed), set(expected))
-        self.assertEqual(len(parsed), 28)
+        readme = (ROOT / 'README.md').read_text()
+        self.assertIn(f'covers **{len(parsed)} topics**', readme)
         for topic, depth in expected.items():
             self.assertEqual(parsed[topic], {
                 'history': 'keep_last', 'depth': str(depth),

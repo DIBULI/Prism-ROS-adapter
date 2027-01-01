@@ -320,17 +320,18 @@ The recorder's subscriber history is independent of the driver's publisher
 history. Reliable delivery alone does not provide an unlimited buffer.
 
 The installed [`recording_qos.yaml`](ros2_ws/src/prism_ros_driver/config/recording_qos.yaml)
-covers **24 sensor/diagnostic topics, including optional legacy IMU topics**, with
-`keep_last`, `reliable` and `volatile` policies:
+covers **28 topics** including the four Mono image topics and optional legacy
+IMU topics. All entries use `keep_last`, `reliable` and `volatile` policies.
 
 | Recorded topics | Depth per topic (messages) |
 | --- | ---: |
 | IMU batches `/prism/imu0/batch`, `/prism/imu1/batch`, `/prism/lidar/imu/batch` | 256 batches |
 | Optional legacy board IMUs `/prism/imu0/data`, `/prism/imu1/data`; LiDAR IMU `/prism/lidar/imu` | 2048 |
-| Four camera `image/compressed` topics; `/prism/lidar/points` | 64 |
+| Four `image/compressed` topics and `/prism/lidar/points` | 64 |
+| Four `image_mono` topics on 413GSV0-Mono | 4 |
 | Camera metadata; all GNSS/RTK data and status topics; `/diagnostics` | 256 |
 
-At 800 Hz, 2048 IMU samples cover about **2.56 seconds**. A 64-message camera
+At 800 Hz, 2048 IMU samples cover about **2.56 seconds**. A 64-message compressed camera
 queue covers about 2.13 seconds at 30 FPS; a 64-cloud queue covers about 6.4
 seconds at 10 Hz. Large images/clouds have deliberately smaller queues than
 IMUs: memory grows with message size and the number of subscribed topics.
@@ -596,9 +597,8 @@ See [v1.2.0 breaking changes](docs/update/v1.2.0.md) before upgrading.
 ## Prerequisites
 
 1. This adapter pins Prism SDK `1.4.2`, for Agent `1.4.2`.
-   Host connections also support legacy `1.2.0/1.2.1` HELLO profiles; older
-   devices retain their feature limits. This client update does not require a
-   device firmware update for the HELLO connection fix.
+   Check that your local SDK matches the pinned commit, including when
+   updating an earlier 1.4.2 checkout.
 2. Select the SDK submodule runtime prefix for the host using the table above and
    install that complete binary prefix under `/opt/prism-sdk`. For example,
    on x86-64:
